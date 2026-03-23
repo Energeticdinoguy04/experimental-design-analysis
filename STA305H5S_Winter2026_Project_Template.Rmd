@@ -15,6 +15,16 @@ header-includes:
 - \usepackage{setspace}\doublespacing
 ---
 
+```{r}
+# Download the package with the datasets
+
+install.packages("scidesignR")
+library(scidesignR)
+
+# See available datasets
+data(package = "scidesignR")
+```
+
 
 ```{=tex}
 \newpage 
@@ -42,6 +52,32 @@ This project aims to introduce hidden Markov models and how to make prediction a
 ## 3A
 
 ### Tasks
+
+```{r}
+# Choose a dataset
+
+df <- scidesignR::painstudy
+
+# Fit one-way ANOVA; check assumptions; interpret results.
+# If significant, do post-hoc comparisons (e.g., Tukey) and interpret.
+
+# ANOVA
+
+model <- aov(pain~trt, data=df)
+summary(model)
+
+# Check that the data comes from a normal distribution
+
+qqnorm(residuals(model), main="Residuals QQ plot", pch = 19); qqline(residuals(model), col="red")
+# Looks good tbh
+
+# Run a Tukey Test to see which treatment is actually better
+
+TukeyHSD(model)
+
+# There is strong evidence to say that C < A < B where they are ranked by mean pain
+
+```
 
 ## 3B
 
