@@ -83,10 +83,62 @@ TukeyHSD(model)
 
 ### Tasks
 
+```{r}
+
+# 3B: Randomized Block Design (RBD)
+# Choose ONE dataset (RBD-style datasets in scidesignR):
+# • Option A: chemplant
+# • Option B: cookies
+# Tasks:
+# • Identify the block variable and explain why blocking is appropriate.
+# • Fit the additive model (response on treatment + block)
+# • Compare conclusions vs a (hypothetical) unblocked analysis (briefly: what does blocking change?).
+
+# Choose a dataset
+df <- scidesignR::cookies
+
+# 1. The blocking variable(s) are butter, sugar, and powder levels.These
+# follow the conventions of deviation coding.
+# Blocking is appropriate as particular baking configurations are nuisance
+# variables that likely affect the end taste. ie. similarly prepared cookies
+# should have similar taste.
+
+# 2. LIKELY BROKEN
+
+model <- lm(Taste ~ Butter + Sugar + Powder, data=df)
+summary(model)
+
+# Blocking reduces the experimental error, by explaining variation between
+# very distinct observations, using blocks.
+
+# How to write the hypothetical unblocked analysis???
+```
+
 ## 3C
 
 ### Tasks
 
+
+```{r}
+# Use the following dataset (Latin square dataset in scidesignR):
+# • BR_ LatSq
+
+# i) Get the dataset for the Latin square
+df <- scidesignR::BR_LatSq
+
+# ii) Identify the two blocking factors (row/column) and treatment.
+# The treatment is Treat, while the blocking factors are Dogs and Weeks.
+
+# iii) Fit: response on row + col + trt
+model <- lm(value ~ Dogs + Weeks + Treat, data=df)
+
+# iv) Interpret treatment effect conclusions.
+summary(model)
+
+# There does not seem to be enough evidence to say that the treatments do much.
+# But dogs might be an important block?
+
+```
 
 The data from the R package \textit{coronavirus} has been reconstructed to have the first column representing recordings 
 over time from January to June 2020, and the next three columns representing the total number of confirmed cases, deaths 
