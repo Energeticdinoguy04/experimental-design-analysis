@@ -1,11 +1,11 @@
 ---
 title: "STA305H5S: Project"
-author: "Esteban Gonzalez, Linton Jack, Ray Leo"
+author: "Esteban Gonzalez, Junyi Wang, Jia Yuan Ray Leo"
 date: "Winter 2026"
 output: 
   pdf_document:
      number_sections: true
-spacing: double
+spacing: single
 header-includes:
 - \usepackage{fancyhdr}
 - \pagestyle{fancy}
@@ -15,16 +15,12 @@ header-includes:
 - \usepackage{setspace}\doublespacing
 ---
 
-```{r}
-# Download the package with the datasets
-
-install.packages("scidesignR")
+```{r, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
 library(scidesignR)
-
-# See available datasets
-data(package = "scidesignR")
+library(ggplot2)
+library(tidyverse)
 ```
-
 
 ```{=tex}
 \newpage 
@@ -32,21 +28,225 @@ data(package = "scidesignR")
 \newpage
 ```
 
+# Part 1: Comparing Two Treatments
 
+**Research Question:** Does caffeine reduces reaction time among high school students?
 
+**Experimental Units:** 100 high school students, randomly assigned to two groups (50 students per group).
 
-# Part 1
-This project aims to introduce hidden Markov models and how to make prediction about future states. Section 2 will provide an overview of basic concepts in hidden Markov models, including different matrices, the fundamental questions, and the algorithms. Furthermore, in section 3, we will introduce the dataset and discuss the  method. In Section 4,  we will analyze the  data. Section 5 includes conclusion and closing remark. 
+**Response Variable:** Reaction time (`rt`), measured in seconds(continuous).
 
+**Treatment Factor:** `group` with two levels:
 
+- **CAFF** — student who consumed a caffeinated beverage prior to taking the test
+- **NOCAFF** — student who consumed the same amount of water prior to taking the test
 
+## Exploratory Data Analysis
 
-# Part 2
+### Numerical Summaries
 
-## Tasks
+```{r eda-summary}
+cat("Summary Statistics for Reaction Time by Group\n\n")
+tapply(rtdat$rt, rtdat$group, summary)
+tapply(rtdat$rt, rtdat$group, sd)
+```
 
+### Plots by Treatment
 
-# Part 3
+```{r boxplot, fig.height=3, fig.width=5, fig.align='center'}
+ggplot(rtdat, aes(x = group, y = rt, fill = group)) +
+  geom_boxplot(alpha = 0.7, outlier.colour = "red", outlier.shape = 16) +
+  theme_minimal() + 
+  labs(title = "Reaction Time by Group", x = "Group", y = "Reaction Time (s)") +
+  theme(legend.position = "none")
+```
+```{r histogram, fig.height=3, fig.width=5, fig.align='center'}
+ggplot(rtdat, aes(x = rt, fill = group)) +
+  geom_histogram(bins = 15, colour = "white", alpha = 0.7) +
+  facet_wrap(~group) +
+  xlab("Reaction Time (s)") + ylab("Count") +
+  ggtitle("Distribution of Reaction Time by Group") +
+  theme_minimal() + theme(legend.position = "none")
+```
+```{r ecdf, fig.height=3, fig.width=5, fig.align='center'}
+ggplot(rtdat, aes(x = rt, colour = group)) +
+  stat_ecdf() +
+  xlab("Reaction Time (s)") + ylab("Cumulative Proportion") +
+  ggtitle("Empirical CDF by Group") +
+  theme_minimal()
+```
+
+## Conclusions about the assumptions
+According to the box-and-whisker plot and the summary data, the caffeine(CAFF) group has a median of 0.322 seconds, while the group without caffeine(NOCAFF) has a median of 0.2655 seconds, suggesting caffeine does not reduce reaction time. Both box plots have similar IQR, the median is roughly centered. Both graph also look symmetric, and the whiskers are approximately equal in length — which is consistent with normality.
+
+According to the ECDF plot, the curve for the group without caffeine(NOCAFF) is consistently to the left of the group of Caffeine(CAFF), which means that given any reaction time, a larger proportion of the group without caffeine reached that time, indicating that NOCAFF group tends to react faster. The two curves have a similar shape (roughly parallel), which suggests the distributions have similar spread and the treatment effect is approximately an additive shift. This suggests that variance are equal.
+
+### Normality of Residuals
+
+```{r qqplots, fig.height=3, fig.width=6.5, fig.align='center'}
+par(mfrow=c(1,2))
+
+# Residuals QQ
+linear_model <- lm(rt ~ group, data = rtdat)
+res <- residuals(linear_model)
+qqnorm(res, main="Q-Q Plot of Residuals", pch=1, cex=0.6)
+qqline(res, col="red")
+
+# Per group QQ (base R to keep side-by-side)
+qqnorm(rtdat$rt[rtdat$group=="CAFF"], main="Q-Q Plot by Group",
+       pch=19, col="salmon", cex=0.6,
+       xlab="Theoretical Quantiles", ylab="Sample Quantiles")
+qqline(rtdat$rt[rtdat$group=="CAFF"], col="salmon")
+points(qqnorm(rtdat$rt[rtdat$group=="NOCAFF"], plot.it=FALSE),
+       pch=17, col="turquoise3", cex=0.6)
+qqline(rtdat$rt[rtdat$group=="NOCAFF"], col="turquoise3")
+legend("topleft", legend=c("CAFF","NOCAFF"),
+       col=c("salmon","turquoise3"), pch=c(19,17), cex=0.7)
+
+par(mfrow=c(1,1))
+```
+
+### Equal Variance
+
+```{r Assumption - variance}
+var.test(rt ~ group, data = rtdat)
+```
+
+### Assumption Summary
+
+Based on the plots:
+
+- **Normality:** According to the quantile plot, the points are mostly spread around the reference line, with a few points deviates from both tails. For the per group Quantile plots, both the group with caffeine(CAFF) and the group without caffeine approximately follow a normal distribution, as the points for each group lie reasonably close to their respective reference lines, with slight deviations in the lower tail. Overall, the normality assumption appears reasonable for both groups.
+
+- **Equal variance:** According to the variance test, the F statistic yields a value of 0.7873 with a p-value of 0.4055. At the 0.05 significance level, there is insufficient evidence to conclude that the variances of the two groups are unequal. Combined with the box plot showing similar spread for both groups, it is reasonable to assume the variances are equal.
+
+### Two-Sample t-Test
+
+In this case, since both normality and equal variance, it is feasible to use the pooled two sample one-sided t-test to test the hypothesis.
+
+### Hypotheses
+
+- $H_0$: Caffeine has no effect on reaction time ($\mu_{CAFF} = \mu_{NOCAFF}$)
+- $H_1$: Caffeine reduces reaction time ($\mu_{CAFF} < \mu_{NOCAFF}$)
+
+```{r ttest}
+t_result <- t.test(rt ~ group, data = rtdat, var.equal = TRUE, 
+                   alternative = "less")
+t_result
+```
+
+### Results
+
+- $t$ = `r round(t_result$statistic, 4)`, $df$ = `r t_result$parameter`, 
+  $p$-value = `r round(t_result$p.value, 4)`
+- 95% confidence interval for the difference in means: 
+  [`r round(t_result$conf.int[1], 4)`, `r round(t_result$conf.int[2], 4)`]
+- Group means: CAFF = `r round(t_result$estimate[1], 4)`, 
+  NOCAFF = `r round(t_result$estimate[2], 4)`
+
+### Interpretation
+
+According to the test statistic, the p-value is 0.9991. Since 0.9991 > 0.05, we failed to reject the null hypothesis at 5% significance level, indicating that there is no significant evidence that caffeine would reduce the reaction time. In fact, according to the data, the sample mean suggests the opposite: the caffeine group (0.316 seconds) had a slower mean reaction time than the non-caffeine group (0.257 seconds) 
+
+# Part 2: Power and Sample Size
+
+## Define the Effect Size
+
+```{r effect-size}
+group_means <- tapply(rtdat$rt, rtdat$group, mean)
+group_sds   <- tapply(rtdat$rt, rtdat$group, sd)
+pooled_sd   <- sqrt(mean(group_sds^2))
+
+observed_effect <- abs(diff(group_means))
+ES <- observed_effect / pooled_sd
+```
+
+- **Observed difference in means:** `r round(observed_effect, 4)` seconds
+- **Pooled standard deviation:** `r round(pooled_sd, 4)`
+- **Effect size:** `r round(ES, 4)`
+
+The effect size is defined as $\delta$ = `r round(observed_effect, 4)` with $\sigma$ = `r round(pooled_sd, 4)`.
+
+## Required Sample Size (80% Power, $\alpha = 0.05$)
+
+### Exact Method:
+
+```{r power-exact}
+delta <- observed_effect
+sigma <- pooled_sd
+
+power_res <- power.t.test(
+  delta     = delta,
+  sd        = sigma,
+  sig.level = 0.05,
+  power     = 0.8,
+  type      = "two.sample",
+  alternative = "one.sided"
+)
+power_res
+```
+
+**Required sample size per group:** `r ceiling(power_res$n)`
+
+### Simulation-Based Power
+
+```{r power-sim}
+set.seed(42)
+num_res <- ceiling(power_res$n)
+num_sim <- 10000
+sig_count <- 0
+
+for (i in 1:num_sim) {
+  x1 <- rnorm(num_res, mean = group_means[1], sd = sigma)
+  x2 <- rnorm(num_res, mean = group_means[2], sd = sigma)
+  p_val <- t.test(x1, x2,alternative = "less")$p.value
+  if (p_val < 0.05) sig_count <- sig_count + 1
+}
+
+simulated_power <- sig_count / num_sim
+```
+
+With $n$ = `r num_res` per group, the simulated power is **`r round(simulated_power, 3)`** (target: 0.80). This matches the `power.t.test()` calculation.
+
+## How Sample Size Changes
+
+### Smaller Effect Size
+
+If the true effect is half as large ($\delta$ = `r round(delta/2, 4)`):
+
+```{r power-smaller}
+power_smaller <- power.t.test(
+  delta = delta / 2, sd = sigma,
+  sig.level = 0.05, power = 0.80,
+  type = "two.sample", alternative = "one.sided"
+)
+```
+
+Required $n$ per group is: **`r ceiling(power_smaller$n)`**
+
+A smaller effect size requires a much larger sample. Halving the effect roughly quadruples the required $n$, because the sample size scales with the inverse square of the effect size.
+
+### Larger Variability
+
+If the standard deviation doubles ($\sigma$ = `r round(sigma * 2, 4)`):
+
+```{r power - larger var}
+power_larger_var <- power.t.test(
+  delta = delta, sd = sigma * 2,
+  sig.level = 0.05, power = 0.80,
+  type = "two.sample", alternative = "one.sided"
+)
+```
+
+Required $n$ per group: **`r ceiling(power_larger_var$n)`**
+
+Greater variability also increases the required sample size, which also quadruples $n$ by doubling $\sigma$ , since sample size scales with the square of $\sigma$.
+
+### Summary
+
+Both a smaller effect size and greater variability increases the required sample size. Both doubling the standard deviation or halving the effect size would quadruple the required sample size. This is because sample size scales with $(\sigma/\delta)^2$ — halving $\delta$ multiplies $n$ by $2^2 = 4$, and doubling $\sigma$ also multiplies $n$ by $2^2 = 4$. In both cases, detecting the effect becomes equally harder and requires four times as many subjects per group to maintain 80% power.
+
+# Part 3: More than Two Treatments (ANOVA, RBD, Latin Square)
 
 ## One way ANOVA for pain study dataset
 
@@ -222,98 +422,124 @@ say that there is a difference between treatments. Similarly, the p values for
 the Dogs and Weeks blocks are above the threshold. Therefore we cannot 
 conclude that they significantly impacted the treatment.
 
+# Part 4: Factorial Design at Two Levels
 
-# Part 4
+The `wtlossdat` dataset uses a $2^3$ full factorial design with three binary factors. A: Level of food diary, B: Level of physical activity (Level of increasing activity), C: Level of home visit (with $-1$ = No, $+1$ = Yes) and weight loss (kg) as the response. The design is unreplicated across 8 runs with randomized run order.
 
-## Task 1
+```{r load-data, message=FALSE, warning=FALSE}
+library(scidesignR); data(wtlossdat)
+knitr::kable(wtlossdat[,c("A","B","C","y")], booktabs=TRUE,
+  col.names=c("A (Food Diary)","B (Activity)","C (Home Visit)","y (kg)"))
+```
 
-\begin{equation} 
-\label{eq1}
-\frac{dS}{dt} = -\beta S(t)I(t) 
-\end{equation}
+## Effects and ANOVA
 
-The cumulative hazard function H(x), defined by $H(x) = \int_0^x h(u) {\rm d}u$. Thus, for continuous lifetimes, 
-\begin{equation}
-\label{eq2}
-S(x) = \exp[-H(x)] = \exp[-\int_0^x h(u) {\rm d}u]
-\end{equation}
+```{r effects-anova, warning=FALSE}
+ME_A <- mean(wtlossdat$y[wtlossdat$A== 1])-mean(wtlossdat$y[wtlossdat$A==-1])
+ME_B <- mean(wtlossdat$y[wtlossdat$B== 1])-mean(wtlossdat$y[wtlossdat$B==-1])
+ME_C <- mean(wtlossdat$y[wtlossdat$C== 1])-mean(wtlossdat$y[wtlossdat$C==-1])
+wtlossdat$AB  <- wtlossdat$A*wtlossdat$B
+wtlossdat$AC  <- wtlossdat$A*wtlossdat$C
+wtlossdat$BC  <- wtlossdat$B*wtlossdat$C
+wtlossdat$ABC <- wtlossdat$A*wtlossdat$B*wtlossdat$C
+INT_AB  <- mean(wtlossdat$y[wtlossdat$AB == 1])-mean(wtlossdat$y[wtlossdat$AB ==-1])
+INT_AC  <- mean(wtlossdat$y[wtlossdat$AC == 1])-mean(wtlossdat$y[wtlossdat$AC ==-1])
+INT_BC  <- mean(wtlossdat$y[wtlossdat$BC == 1])-mean(wtlossdat$y[wtlossdat$BC ==-1])
+INT_ABC <- mean(wtlossdat$y[wtlossdat$ABC==1])-mean(wtlossdat$y[wtlossdat$ABC==-1])
 
-\begin{equation}
-E[dN_i^*(t)|{Z_i}(t)] = \exp \{ \gamma _0^T{Z_i}(t)\} d{\Lambda _0}(t)
-\end{equation}
+knitr::kable(data.frame(
+  Effect=c("A","B","C","AB","AC","BC","ABC"),
+  Description=c("Food diary","Physical activity","Home visit","AxB","AxC","BxC","AxBxC"),
+  Estimate=round(c(ME_A,ME_B,ME_C,INT_AB,INT_AC,INT_BC,INT_ABC),3)
+), booktabs=TRUE, caption="Estimated factorial effects")
 
-\begin{align}
-\label{eq4}
-y = {x^2} + \mathop {\lim }\limits_{n \to \infty } \sum\limits_{i = 1}^n {x_i^2} 
-\end{align}
+wtlossdat$Af <- factor(wtlossdat$A, labels=c("No","Yes"))
+wtlossdat$Bf <- factor(wtlossdat$B, labels=c("No","Yes"))
+wtlossdat$Cf <- factor(wtlossdat$C, labels=c("No","Yes"))
+model_full <- lm(y ~ Af*Bf*Cf, data=wtlossdat)
+knitr::kable(round(as.data.frame(anova(model_full)),3),
+             booktabs=TRUE, caption="ANOVA table")
+```
 
+The model is saturated (8 obs., 8 parameters; residual df = 0) with no residual degrees of freedom, so F-tests are unavailable. The half-normal plot identifies A, B, and C as the dominant active effects.
 
+```{r half-normal, fig.height=2.5, fig.width=4, fig.align='center', fig.cap="Half-normal plot of effects."}
+eff_vals <- c(ME_A,ME_B,ME_C,INT_AB,INT_AC,INT_BC,INT_ABC)
+eff_names <- c("A","B","C","AB","AC","BC","ABC")
+abs_eff <- abs(eff_vals); ord <- order(abs_eff); n <- length(abs_eff)
+hq <- qnorm(0.5+0.5*((1:n)-0.5)/n)
+plot(hq,sort(abs_eff),pch=19,col="steelblue",
+     xlab="Half-Normal Quantiles",ylab="|Effect|",main="Half-Normal Plot")
+text(hq,sort(abs_eff),labels=eff_names[ord],pos=4,cex=0.75)
+abline(lm(sort(abs_eff)[1:3]~hq[1:3]),lty=2,col="grey60")
+```
 
+## Plots
 
+```{r plots, fig.height=3.5, fig.width=6.5, fig.align='center', fig.cap="Main effects (top) and two-way interaction plots (bottom)."}
+mean_A <- tapply(wtlossdat$y,wtlossdat$Af,mean)
+mean_B <- tapply(wtlossdat$y,wtlossdat$Bf,mean)
+mean_C <- tapply(wtlossdat$y,wtlossdat$Cf,mean)
+ylim_r <- range(c(mean_A,mean_B,mean_C))+c(-0.4,0.4)
+par(mfrow=c(2,3), mar=c(3.5,3.5,2,1), mgp=c(2,0.7,0))
 
- 
+plot(1:2,mean_A,type="b",pch=19,col="steelblue",lwd=2,xaxt="n",
+     xlab="A: Food Diary",ylab="Mean y",ylim=ylim_r,main="Main Effect A",cex.main=0.9)
+axis(1,at=1:2,labels=names(mean_A),cex.axis=0.85)
+abline(h=mean(wtlossdat$y),lty=2,col="grey70")
 
- 
+plot(1:2,mean_B,type="b",pch=19,col="tomato",lwd=2,xaxt="n",
+     xlab="B: Activity",ylab="Mean y",ylim=ylim_r,main="Main Effect B",cex.main=0.9)
+axis(1,at=1:2,labels=names(mean_B),cex.axis=0.85)
+abline(h=mean(wtlossdat$y),lty=2,col="grey70")
 
+plot(1:2,mean_C,type="b",pch=19,col="forestgreen",lwd=2,xaxt="n",
+     xlab="C: Home Visit",ylab="Mean y",ylim=ylim_r,main="Main Effect C",cex.main=0.9)
+axis(1,at=1:2,labels=names(mean_C),cex.axis=0.85)
+abline(h=mean(wtlossdat$y),lty=2,col="grey70")
 
+interaction.plot(wtlossdat$Af,wtlossdat$Bf,wtlossdat$y,fun=mean,
+  type="b",pch=c(19,17),lwd=2,col=c("steelblue","tomato"),
+  xlab="A",ylab="Mean y",main="A x B",trace.label="B",cex.main=0.9)
+interaction.plot(wtlossdat$Af,wtlossdat$Cf,wtlossdat$y,fun=mean,
+  type="b",pch=c(19,17),lwd=2,col=c("steelblue","forestgreen"),
+  xlab="A",ylab="Mean y",main="A x C",trace.label="C",cex.main=0.9)
+interaction.plot(wtlossdat$Bf,wtlossdat$Cf,wtlossdat$y,fun=mean,
+  type="b",pch=c(19,17),lwd=2,col=c("tomato","forestgreen"),
+  xlab="B",ylab="Mean y",main="B x C",trace.label="C",cex.main=0.9)
+par(mfrow=c(1,1))
+```
 
-Markdown is a simple formatting syntax for authoring HTML, PDF, and 
-MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+Both A and C have positive slopes ('Yes' increases weight loss while B has a negative slope. Interaction plots show largely parallel lines, indicating interactions are small relative to main effects.
 
+## Recommendation
 
+```{r recommendation}
+cm <- wtlossdat[,c("Af","Bf","Cf","y")]; cm <- cm[order(-cm$y),]; rownames(cm) <- NULL
+knitr::kable(cm, booktabs=TRUE,
+  caption="Cell means sorted descending",
+  col.names=c("A","B","C","y (kg)"))
+```
 
-Here is the table
+**Set A = Yes, Set B = No and C = Yes.** Food diary ($+`r round(ME_A,3)`$ kg) and Home visit ($+`r round(ME_C,3)`$ kg) both increase weight loss. However, Physical activity shows a negative effect ($`r round(ME_B,3)`$ kg), which is counterintuitive and likely an artifact of the small unreplicated design. This should not be interpreted as evidence against exercise without further replication. The combination A = Yes, B = No, C = Yes yields the highest observed weight loss ($y = 2.6$ kg).
 
-\begin{table}[htb]
-\small
-\caption{\scriptsize{very small captions}}
-\begin{center}
-\begin{tabular}{|c|c|c|c|c|c|c|c|c|c|c|}
-\hline
-$x$    & 1 & 2   & 3 & 4 & 5    & 6 & 7 & 8    & 9 \\
-\hline
-$\beta_1$    & 10   & 15  & 25   & 32  &  45 &   51 & 64  & 76  & 98   \\
-\hline
-\end{tabular}
-\end{center}
-\label{tab1}
-\end{table}
+\newpage
 
-Table \ref{tab1} reports
+# Appendix 
 
-Recall that
-\begin{align}
-\label{eq1}
-(x+y)^n &=\sum\limits_{k=0}^n \binom{n}{k} x^k y^{n-k}  \\
-        &= x^n + n x y^{n-1} +...+nx^{n-1} y+ y^n \nonumber
-\end{align}
-Equation \eqref{eq1} is called the binomial (Newton) equation. 
+## Part 1: Comparing Two Treatments
+```{r part1-code, ref.label=c("eda-summary","boxplot","histogram","ecdf","Assumption - QQ plot","Assumption - QQ plot by group","Assumption - variance","ttest"), echo=TRUE, eval=FALSE}
+```
 
+## Part 2: Power and Sample Size
+```{r part2-code, ref.label=c("effect-size","power-exact","power-sim","power-smaller","power - larger var"), echo=TRUE, eval=FALSE}
+```
 
-The results are
-\begin{itemize}
+## Part 3: More than Two Treatments
+```{r part3-code, ref.label=c("unnamed-chunk-2","unnamed-chunk-3","unnamed-chunk-4","unnamed-chunk-5","unnamed-chunk-6","unnamed-chunk-7","unnamed-chunk-8","unnamed-chunk-9"), echo=TRUE, eval=FALSE}
+```
 
-\item A
-
-\item B
-
-\item C
-
-\end{itemize}
-
-
-
-
-
-
-in Equation \eqref{eq4}, we see that 
-
- 
-
- 
- 
-\textbf{References}
-
-
-
+## Part 4: Factorial Design
+```{r part4-code, ref.label=c("load-data","effects-anova","half-normal","plots","recommendation"), echo=TRUE, eval=FALSE}
+```
 
