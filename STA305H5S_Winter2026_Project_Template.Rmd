@@ -48,125 +48,184 @@ This project aims to introduce hidden Markov models and how to make prediction a
 
 # Part 3
 
+## One way ANOVA for pain study dataset
 
-## 3A
+### Description
 
-### Tasks
+The experimental units are the individual patients. The treatment is a
+categorical factor with values A,B, or C. The response is a subjective, numerical
+measurement of pain from 0 to 10. We have a balanced design with 50
+observations for each treatment. The balanced design provides the study 
+a higher tolerance for violations of assumptions.
+
+### Model & Assumptions
+
+We fit a one way ANOVA model to test the null hypothesis $H_0:\mu_a=\mu_b=\mu_c$
 
 ```{r}
-# Choose a dataset
-
 df <- scidesignR::painstudy
 
-# Fit one-way ANOVA; check assumptions; interpret results.
-# If significant, do post-hoc comparisons (e.g., Tukey) and interpret.
-
-# ANOVA
+sum(df$trt == "A")
+sum(df$trt == "B")
+sum(df$trt == "C")
 
 model <- aov(pain~trt, data=df)
+```
+
+Normality: The QQ plot of residuals shows the points following the theoretical line.
+This suggests that normality is a fair assumption.
+
+Equals Variances: The Residuals vs. Fitted plot shows a similar vertical spread 
+across the three treatment levels.
+
+```{r}
+# QQ + Resid.plot
+par(mfrow=c(1,2))
+qqnorm(residuals(model), main="Residuals QQ plot", pch = 19); qqline(residuals(model), col="red"); plot(model,which = 1)
+```
+### Interpretations
+
+With $P$ and $p \approx 0$, we reject $H_0$ at the 5% significance level. There is strong
+evidence of a difference between treatment means. Furthermore, Tukey’s HSD confirms all 
+treatment differences are significant. Based on the means, the effective ranking of 
+treatments in decreasing order is C, A, B.
+
+```{r}
 summary(model)
-
-# Check that the data comes from a normal distribution
-
-qqnorm(residuals(model), main="Residuals QQ plot", pch = 19); qqline(residuals(model), col="red")
-# Looks good tbh
-
-# Run a Tukey Test to see which treatment is actually better
-
 TukeyHSD(model)
-
-# There is strong evidence to say that C < A < B where they are ranked by mean pain
-
 ```
 
-## 3B
+## Randomized Block Design on Boys' Shoe Wear
 
-### Tasks
+### Description
+
+The experimental unit are the individual feet. The treatment is the shoe material.
+We use a Randomized Block Design where the particular Boy is the blocking factor. 
+This accounts for nuissance variation between the habits of different boys.
 
 ```{r}
-
-# 3B: Randomized Block Design (RBD)
-# Choose ONE dataset (RBD-style datasets in scidesignR):
-# • Option A: chemplant
-# • Option B: cookies
-# Tasks:
-# • Identify the block variable and explain why blocking is appropriate.
-# • Fit the additive model (response on treatment + block)
-# • Compare conclusions vs a (hypothetical) unblocked analysis (briefly: what does blocking change?).
-
-# Choose a dataset
-df <- scidesignR::cookies
-
-# 1. The blocking variable(s) are butter, sugar, and powder levels.These
-# follow the conventions of deviation coding.
-# Blocking is appropriate as particular baking configurations are nuisance
-# variables that likely affect the end taste. ie. similarly prepared cookies
-# should have similar taste.
-
-# 2. LIKELY BROKEN
-
-model <- lm(Taste ~ Butter + Sugar + Powder, data=df)
-summary(model)
-
-# Blocking reduces the experimental error, by explaining variation between
-# very distinct observations, using blocks.
-
-# How to write the hypothetical unblocked analysis???
+df <- scidesignR::shoedat_obs
 ```
 
-## 3C
+### Model & Assumptions
 
-### Tasks
+We perform an exact permutation test by swapping between all the possible
+permutations of material assignments between within each boy. That is 
+$2^{10}=1024$ permutations. We then determine the number of observations
+that are at least as extreme as the differences observed originally to get 
+a p value.
 
+Note that for this model, we only assume that the assignment of the treatments
+within blocks are truly random. We take this as given.
 
 ```{r}
-# Use the following dataset (Latin square dataset in scidesignR):
-# • BR_ LatSq
+diff <- df$wearA - df$wearB
+obs_mean <- mean(diff)
 
-# i) Get the dataset for the Latin square
+N <- 2^(10)                   
+res <- numeric(N)               
+LR <- list(c(-1, 1))           
+
+trtassign <- expand.grid(rep(LR, 10))
+
+for(i in 1:N){
+  res[i] <- mean(as.numeric(trtassign[i,]) * diff)
+}
+
+p_value <- mean(abs(res) >= abs(obs_mean))
+p_value
+```
+
+Then, we compare this to a simulation of an unblocked test where all 20 
+observations are sampled independent of the boys. However, we use a simple
+monte carlo estimate given the large number of possible observations.
+
+```{r}
+all_wear <- c(df$wearA, df$wearB)
+
+obs_diff_unblocked <- mean(df$wearA) - mean(df$wearB)
+
+set.seed(42)
+n_reps <- 10000
+res_unblocked <- numeric(n_reps)
+
+for(i in 1:n_reps) {
+  shuffled <- sample(all_wear)
+  
+  groupA <- shuffled[1:10]
+  groupB <- shuffled[11:20]
+  
+  res_unblocked[i] <- mean(groupA) - mean(groupB)
+}
+
+p_value_unblocked <- mean(abs(res_unblocked) >= abs(obs_diff_unblocked))
+
+p_value_unblocked
+```
+
+### Interpretations: 
+
+Though usually increases power by controlling for sources of variation between
+blocks, we do not observe this. Here the unblocked p-value is smaller. This suggests the variation between may have been minimal. Furthermore, the unblocked test
+retains more degrees of freedom given that we do not limit ourselves to 
+shuffling treatments only within the same boy (block).
+
+## Latin Square Design for Extended Dog Treatments
+
+### Description
+
+This study utilizes the Latin Square Design to control for two nuisance 
+factors at once. The treatment is categorical with four levels A,B,C,D. The 
+first blocking factor is the individual dog being treated. The second blocking
+factor is the week of the treatment.
+
+```{r}
 df <- scidesignR::BR_LatSq
-
-# ii) Identify the two blocking factors (row/column) and treatment.
-# The treatment is Treat, while the blocking factors are Dogs and Weeks.
-
-# iii) Fit: response on row + col + trt
-model <- lm(value ~ Dogs + Weeks + Treat, data=df)
-
-# iv) Interpret treatment effect conclusions.
-summary(model)
-
-# There does not seem to be enough evidence to say that the treatments do much.
-# But dogs might be an important block?
-
 ```
 
-The data from the R package \textit{coronavirus} has been reconstructed to have the first column representing recordings 
-over time from January to June 2020, and the next three columns representing the total number of confirmed cases, deaths 
-and recoveries in Canada. B
+### Model & Assumptions
 
+We fit the data to an additive model 
+$Y_{i,j,k} = \mu + Dog_i + Week_j + Treat_k + \epsilon_{i,j,k}$. Importantly, 
+note that we convert the columns to "factors" so that R knows to treat them as 
+categories, instead of ordinal data.
 
-```{r cars}
-summary(cars)
+```{r}
+df$Dogs  <- as.factor(df$Dogs)
+df$Weeks <- as.factor(df$Weeks)
+df$Treat <- as.factor(df$Treat)
+
+lat_mod <- aov(value ~ Dogs + Weeks + Treat, data = df)
 ```
- 
- 
-Based on this data, it is possible to estimate the number of individuals infected daily by,
- 
-```{r, echo=FALSE}
-plot(pressure)
-```
 
-A simple linear regression is given by
-$$
-y=\beta_0 + \beta_1 x + \varepsilon
-$$
+Normality: The QQ plot of residuals shows the points following the theoretical line
+roughly. Note that Some deviation is to be expected from the small sample size.
+In this context, normality is still a fair assumptions.
+
+Equals Variances: The Residuals vs. Fitted plot shows a similar vertical spread 
+across the treatments. Again there appears to be a dip, which is exaggerated
+by the small sample size. Overall, the equal variances assumption holds.
+
+```{r}
+# QQ + Resid.plot
+par(mfrow=c(1,2))
+qqnorm(residuals(lat_mod), main="Residuals QQ plot", pch = 19); qqline(residuals(lat_mod), col="red"); plot(lat_mod,which = 1)
+```
+```{r}
+summary(lat_mod)
+```
+### Interpretations: 
+
+The p value for Treat $p=0.116$ is above the five percent significance 
+level. We fail to reject the null hypothesis. We have insufficient evidence to
+say that there is a difference between treatments. Similarly, the p values for
+the Dogs and Weeks blocks are above the threshold. Therefore we cannot 
+conclude that they significantly impacted the treatment.
 
 
 # Part 4
 
 ## Task 1
-
-The   model  
 
 \begin{equation} 
 \label{eq1}
